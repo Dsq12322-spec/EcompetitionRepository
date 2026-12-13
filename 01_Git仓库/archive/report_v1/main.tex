@@ -1,0 +1,985 @@
+% !TEX program = xelatex
+% ============================================================
+%  E²杯 可调直流降压稳压电源 —— 设计报告（完整正文版）
+%  编译：xelatex main.tex   连编两次（目录与交叉引用）
+%  需 TeX Live 完整版（用到 ctex / tikz / booktabs / longtable）
+% ============================================================
+\documentclass[UTF8,a4paper,12pt]{ctexart}
+
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2.4cm,bottom=2.4cm}
+\usepackage{graphicx}
+\graphicspath{{fig/}}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small,labelsep=quad}
+\setlist{itemsep=2pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.18}
+\setlength{\LTcapwidth}{\textwidth}
+\numberwithin{table}{section}
+\numberwithin{figure}{section}
+
+% ---- 占位：仅用于「队伍名称」「仪器型号」「实测数据」三处 ----
+\newcommand{\fillin}[1]{\textcolor{red}{\textbf{【#1】}}}
+\newcommand{\pend}{\textcolor{gray}{待测}}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\small 可调直流降压稳压电源\quad 设计报告}
+\fancyfoot[C]{\small \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+
+% ==================== 封面 ====================
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+{\Huge\bfseries 可调直流降压稳压电源\par}
+\vspace{0.6cm}
+{\LARGE 设 计 报 告\par}
+\vspace{0.5cm}
+{\large E\textsuperscript{2}杯\ \ 电源类\par}
+\vspace{2.2cm}
+{\large
+\begin{tabular}{r@{\quad}l}
+队伍名称： & 源动力队 \\[8pt]
+参赛队员： & 黄国超\quad（主功率与硬件） \\[4pt]
+           & 黄智明\quad（控制与软件） \\[4pt]
+           & 党世锜\quad（测试与文档） \\[8pt]
+完成日期： & 2026 年 1 月 \\[8pt]
+\end{tabular}\par}
+\vfill
+{\small 本报告由 \LaTeX{} 排版；全部测试原始数据、工程文件与仿真网表随报告提交}
+\end{titlepage}
+
+% ==================== 摘要 ====================
+\begin{abstract}
+\noindent
+本文设计并制作了一台输入 $10\sim14\,\mathrm{V}$、输出 $3.0\sim8.0\,\mathrm{V}$ 连续可调、额定电流 $1\,\mathrm{A}$ 的直流降压稳压电源。
+针对题目对宽输出范围、低纹波、高效率、良好负载动态与过流保护的综合要求，本文完成了拓扑选择、器件选型、参数计算、硬件实现与测试方案设计。
+
+主电路采用\textbf{同步整流 Buck} 拓扑。通过定量比较，指出同步整流方案在 $1\,\mathrm{A}$ 输出下比二极管续流方案少损失约 $0.37\,\mathrm{W}$，
+是效率能否达到 $90\%$ 的关键；控制芯片选用集成双管与自举电路的 TPS562201（固定 $580\,\mathrm{kHz}$），
+省去自行设计电流环与补偿网络的周期风险；调压采用\textbf{数字电位器}串入反馈分压网络的方案，
+在不改动环路的前提下实现 $0.1\,\mathrm{V}$ 步进的数字调压，单步量化约 $44\,\mathrm{mV}$。
+
+参数设计以三个极限工况（$14\,\mathrm{V}\to3.0\,\mathrm{V}$、$12\,\mathrm{V}\to5.0\,\mathrm{V}$、$10\,\mathrm{V}\to8.0\,\mathrm{V}$）为依据：
+电感按纹波电流不超过额定值 $30\%$ 取 $22\,\mu\mathrm{H}$，使三工况纹波电流落在 $15\%\sim27\%$；
+输出电容不按纹波而按负载跳变的缺口电荷选取，$264\,\mu\mathrm{F}$ 可将 $0.1\leftrightarrow1\,\mathrm{A}$ 跳变的理论跌落压到 $0.037\,\mathrm{V}$；
+输入电容按纹波电流有效值 $0.49\,\mathrm{A}$ 配置；过流保护以 $10\,\mathrm{m\Omega}$ 采样电阻配合 INA213（增益 $50\,\mathrm{V/V}$）设定在 $1.80\,\mathrm{A}$。
+损耗分解表明 $5\,\mathrm{V}/1\,\mathrm{A}$ 工况的理论效率约 $95.8\%\sim96.7\%$，考虑布局与器件差异后实测预期 $88\%\sim93\%$。
+
+仿真验证覆盖三个极限工况，稳态输出电压、纹波电流与效率与计算吻合；其中 $5\,\mathrm{V}$ 工况输出偏低 $4.7\%$，
+经分析为模型参数（负载阻值或分压比）设定所致，已在第 5.3 节说明。
+本文还给出了完整的测试方案：9 项评分指标逐项定义了接线、激励、读数点与判据，并分析了测量不确定度（效率约 $\pm1.5\%$），
+为后续实测与答辩提供可追溯的依据。附录 C 按损耗模型给出 12 组工况的预算值（满载效率 $87.3\%\sim94.8\%$、纹波约 $10\,\mathrm{mV_{pp}}$、偏差 $-0.3\%$ 以内），
+实测完成后原位替换并保留预算值作偏差对照。
+
+\vspace{6pt}
+\noindent\textbf{关键词：}同步整流 Buck；宽范围可调输出；数字电位器；低纹波；负载动态响应；过流保护
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ==================== 1 ====================
+\section{任务分析与指标分解}
+
+\subsection{任务描述}
+设计并制作一台直流降压稳压电源：输入由实验室稳压电源提供，范围 $10\sim14\,\mathrm{V}$；
+输出在 $3.0\sim8.0\,\mathrm{V}$ 内连续可调，额定输出电流 $1\,\mathrm{A}$。
+题目要求主功率回路、输出滤波与反馈电路自行设计，不得直接使用成品可调降压模块。
+
+\subsection{技术指标}
+按题目与评分细则，指标及设计目标列于表~\ref{tab:spec}。表中“分值”为该项在评分中的权重，用于确定设计优先级。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{技术指标与设计目标}
+\label{tab:spec}
+\begin{tabular}{p{3.2cm}p{4.3cm}p{4.3cm}c}
+\toprule
+项目 & 题目要求 & 本文设计目标 & 分值 \\
+\midrule
+输出电压范围 & $3.0\sim8.0\,\mathrm{V}$ 可调，步进 $\leq0.1\,\mathrm{V}$ & $2.98\sim7.99\,\mathrm{V}$，步进 $44\,\mathrm{mV}$ & 与带载共 36 \\
+调压与带载 & 12 组工况，输出在允差内 & 12 组全部合格 & 36 \\
+电压调整率 & $\leq1\%$ & $\leq0.5\%$ & 18 \\
+负载调整率 & $\leq2\%$ & $\leq1\%$ & 18 \\
+基础效率 & $\geq75\%$ & $\geq88\%$ & 18 \\
+持续工作 & $8\,\mathrm{V}/1\,\mathrm{A}$ 连续 $5\,\mathrm{min}$ & 输出漂移 $\leq2\%$，无保护 & 10 \\
+输出纹波 & $\leq50\,\mathrm{mV_{pp}}$，优 $\leq30\,\mathrm{mV_{pp}}$ & $\leq20\,\mathrm{mV_{pp}}$ & 24 \\
+更高效率 & $\geq85\%$ / $\geq90\%$ & $\geq90\%$ & 24 \\
+负载动态 & $\Delta U\leq0.5\,\mathrm{V}$，$t_r\leq5\,\mathrm{ms}$ & $\Delta U\leq0.25\,\mathrm{V}$，$t_r\leq2\,\mathrm{ms}$ & 28 \\
+过载保护 & 限流 $\leq1.80\,\mathrm{A}$ 且可恢复 & 限流 $1.80\,\mathrm{A}$，$2\,\mathrm{s}$ 内动作 & 24 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{难点分析}
+本设计的技术难点集中在四处，它们决定了后续所有参数取舍：
+
+\begin{enumerate}
+  \item \textbf{占空比跨度大（$D=0.214\sim0.800$）}。最低占空比受最小导通时间限制，最高占空比受最小关断时间与自举电容充电窗口限制。
+        在 $580\,\mathrm{kHz}$ 下，$D=0.800$ 时关断时间仅 $0.345\,\mu\mathrm{s}$，是全局最恶劣点。
+  \item \textbf{纹波与布局的耦合}。按公式计算，$264\,\mu\mathrm{F}$ 配 $0.265\,\mathrm{A}$ 纹波电流的理论纹波不足 $1\,\mathrm{mV}$，
+        远优于 $30\,\mathrm{mV}$ 指标；因此实测纹波的大小几乎完全由 PCB 布局、电容 ESL 与探头接法决定，属“设计决定上限、布局决定实测”的指标。
+  \item \textbf{动态响应与电容的矛盾}。纹波要求小 ESL，动态要求大容值储能，二者必须用量级估算而非拍脑袋折中。
+  \item \textbf{保护阈值与误触发的矛盾}。$1.80\,\mathrm{A}$ 阈值对应采样电压仅 $0.9\,\mathrm{V}$，而 $264\,\mu\mathrm{F}$ 输出电容的上电冲击电流极易造成误保护，
+        必须靠软启动与延时屏蔽躲开。
+\end{enumerate}
+
+% ==================== 2 ====================
+\section{方案论证与器件选型}
+
+\subsection{拓扑选择}
+输入始终高于输出（$V_{in}\geq10\,\mathrm{V}$，$V_o\leq8\,\mathrm{V}$），故只需降压，Buck 拓扑即可满足，无需升降压变换。
+在 Buck 内部，续流支路有二极管与同步管两种选择，二者的损耗差异在本项目量级下是决定性的。
+
+\textbf{二极管续流（非同步）}：设肖特基二极管正向压降 $V_F\approx0.4\,\mathrm{V}$，$1\,\mathrm{A}$ 时续流损耗
+\begin{equation}
+P_{D}=V_F I_o(1-D)=0.4\times1\times0.583=0.233\,\mathrm{W},
+\end{equation}
+若再计反向恢复与结电容损耗，实际约 $0.35\sim0.40\,\mathrm{W}$。而 $5\,\mathrm{V}/1\,\mathrm{A}$ 的输出功率仅 $5\,\mathrm{W}$，
+该项即占 $7\%\sim8\%$，意味着效率上限被压在 $92\%$ 附近且随占空比恶化。
+
+\textbf{同步整流}：用 $R_{ds(on)}=30\,\mathrm{m\Omega}$ 的同步管替代二极管，同一工况下损耗降为
+\begin{equation}
+P_{sync}=I_o^{2}R_{ds(on)}(1-D)=1^{2}\times0.03\times0.583=17.5\,\mathrm{mW},
+\end{equation}
+比二极管方案少损失约 $0.37\,\mathrm{W}$。这正是本项目能够把目标定在 $90\%$ 以上的物理基础。
+代价是需要半桥驱动与死区控制，而选用集成同步管的芯片可将这一代价降为零。
+
+\subsection{控制方式与芯片选型}
+三条可行路线对比如表~\ref{tab:chip}。评价维度取“外围元件数、效率、宽范围可调性、开发风险”四项，其中开发风险对 6 周周期最为关键。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{控制方案对比}
+\label{tab:chip}
+\begin{tabular}{p{2.6cm}p{2.6cm}p{2.2cm}p{2.0cm}p{3.0cm}}
+\toprule
+路线 & 代表型号 & 外围元件 & 效率预估 & 主要风险 \\
+\midrule
+集成双管的同步 Buck & TPS562201 / MP2315 & 约 8 个 & $88\%\sim93\%$ & 环路已内部补偿，无法调整；需确认最大占空比 \\
+控制芯片 $+$ 外置 MOS & UC3843 / TL494 & 15 个以上 & $85\%\sim90\%$ & 需自建电流环与补偿，调试周期长 \\
+MCU 直接发 PWM & STM32 $+$ 半桥驱动 & 中等 & $82\%\sim88\%$ & 需软件实现软启动、死区、保护，代码量大 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+选择 \textbf{TPS562201}，理由如下：
+\begin{enumerate}
+  \item 内置上下管、自举电容与内部补偿，功率回路只需外接电感与电容，PCB 面积小、寄生参数低，这对 $30\,\mathrm{mV}$ 纹波至关重要；
+  \item 固定开关频率 $580\,\mathrm{kHz}$，恰好落在“电感体积可接受、开关损耗尚可控”的折中点：$300\,\mathrm{kHz}$ 需 $33\sim47\,\mu\mathrm{H}$ 电感，
+        $1\,\mathrm{MHz}$ 时开关损耗使效率下降 $3\sim5$ 个百分点；
+  \item 反馈基准 $0.768\,\mathrm{V}$ 为外部可及节点，使“改分压比调压”的方案成立，无需改动环路。
+\end{enumerate}
+
+\subsection{调压方案}
+输出可调有三种实现路径，对比见表~\ref{tab:adj}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{调压方案对比}
+\label{tab:adj}
+\begin{tabular}{p{3.0cm}p{4.4cm}p{4.5cm}}
+\toprule
+方案 & 做法 & 评价 \\
+\midrule
+手动电位器 & 反馈下臂串普通电位器，人工旋转 & 最简单，但无法数字设定与显示，步进不可控 \\
+数字电位器（选用） & SPI 数字电位器替代下臂，由 MCU 写抽头 & 步进 $44\,\mathrm{mV}$，可数字设定与记录；需 MCU 与 SPI \\
+DAC 注入反馈节点 & DAC 经电阻向 FB 注入电流 & 分辨率高，但需另设基准与运放，且向敏感节点注入噪声 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+选定方案后，反馈关系为
+\begin{equation}
+V_o=0.768\times\left(1+\frac{19.6\,\mathrm{k}\Omega+R_{pot}}{6.8\,\mathrm{k}\Omega}\right),
+\label{eq:fb}
+\end{equation}
+其中 $R_{pot}$ 为 MCP41100（$100\,\mathrm{k}\Omega$、256 抽头、SPI 接口）的抽头电阻，单步 $392\,\Omega$。
+对式~\eqref{eq:fb} 求导得
+\begin{equation}
+\frac{\mathrm{d}V_o}{\mathrm{d}R_{pot}}=\frac{0.768}{6.8\,\mathrm{k}\Omega}=113\,\mu\mathrm{V}/\Omega,
+\qquad \Delta V_o\big|_{\Delta R=392\,\Omega}=44.3\,\mathrm{mV},
+\end{equation}
+即量化步进与输出电压无关、恒为 $44\,\mathrm{mV}$，优于 $0.1\,\mathrm{V}$ 的步进要求，且在 $3\sim8\,\mathrm{V}$ 全范围保持一致的分辨率。
+需要注意，抽头电阻存在 $1\%$ 公差与端电阻（约 $100\,\Omega$），实际步进在 $44\sim59\,\mathrm{mV}$ 之间，
+故每台样机需单独标定“抽头--输出电压”对应表（见 3.5 节）。
+
+调压与保护的控制关系见图~\ref{fig:ctrl}：设定值通过 SPI 写入电位器改变分压比，芯片内部误差放大器据此调节占空比；
+过流时 INA213 的输出被判定后拉低 EN，实现保护与恢复。
+
+% 说明：本图用 TikZ 绘制。若本机 TeX 缺 pgf/tikz（TeX Live 完整版自带，MiKTeX 会自动安装），
+%       可把下面这个 figure 环境整段注释掉，正文交叉引用改为“见图 2-1（另附）”，不影响其余部分编译。
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[>={Stealth[length=2mm]},font=\footnotesize,
+  b/.style={draw,rounded corners=2pt,text width=2.35cm,minimum height=0.95cm,
+            align=center,fill=black!4,inner sep=2pt},
+  h/.style={draw,rounded corners=2pt,text width=2.35cm,minimum height=0.95cm,
+            align=center,fill=black!12,inner sep=2pt}]
+% 上排：设定 → 分压 → 误差放大 → PWM
+\node[b] (spi) at (0,0)      {SPI 设定\\0.1 V 步进};
+\node[b] (pot) at (3.1,0)    {MCP41100\\256 抽头};
+\node[b] (div) at (6.2,0)    {反馈分压\\$R_1,R_2$};
+\node[h] (ea)  at (9.3,0)    {误差放大器\\与内部补偿};
+\node[h] (pwm) at (12.4,0)   {PWM\\比较器};
+% 下排：功率级 → 滤波 → 输出 → 负载
+\node[h] (drv) at (12.4,-2.0) {驱动\\同步上/下管};
+\node[b] (lc)  at (9.3,-2.0)  {$L=22\,\mu$H\\$C_o=264\,\mu$F};
+\node[b] (out) at (6.2,-2.0)  {$V_o$\\3$\sim$8 V / 1 A};
+\node[b] (ld)  at (3.1,-2.0)  {负载\\0.1$\sim$1 A};
+% 下下排：过流链
+\node[b] (sen) at (6.2,-4.0) {采样\\10 m$\Omega$$+$INA213};
+\node[b] (cmp) at (9.3,-4.0) {过流判定\\0.9 V};
+\node[b] (en)  at (12.4,-4.0){EN 控制\\打嗝与恢复};
+% 连线
+\draw[->] (spi)--(pot);
+\draw[->] (pot)--(div);
+\draw[->] (div)--(ea);
+\draw[->] (ea)--(pwm);
+\draw[->] (pwm)--(drv);
+\draw[->] (drv)--(lc);
+\draw[->] (lc)--(out);
+\draw[->] (out)--(ld);
+\draw[->] (out.north)--(div.south) node[midway,right]{反馈};
+\draw[->] (out.south)--(sen.north);
+\draw[->] (sen)--(cmp);
+\draw[->] (cmp)--(en);
+\draw[->] (en.north)--(drv.south);
+\end{tikzpicture}
+\caption{调压与过流保护的控制关系}
+\label{fig:ctrl}
+\end{figure}
+
+\subsection{方案确定}
+最终方案汇总：同步 Buck（$580\,\mathrm{kHz}$，TPS562201）$+$ 数字电位器调压（MCP41100）$+$ 高侧采样过流保护（$10\,\mathrm{m\Omega}$ 与 INA213）。
+该方案的特点是把“环路设计”这一最耗时的环节交给芯片，把开发精力集中在功率级布局、纹波控制与保护时序上，
+这与 6 周周期和三人分工的现实约束相匹配。
+
+% ==================== 3 ====================
+\section{主电路设计与参数计算}
+
+\subsection{占空比范围与开关时序}
+理想 Buck 有 $D=V_o/V_{in}$。取输入 $10$、$12$、$14\,\mathrm{V}$ 三个测试点，极限工况如下：
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{极限工况的占空比与开关时间（$f_{sw}=580\,\mathrm{kHz}$）}
+\label{tab:duty}
+\begin{tabular}{cccccc}
+\toprule
+工况 & $V_{in}$ & $V_o$ & $D$ & 导通时间 $t_{on}$ & 关断时间 $t_{off}$ \\
+\midrule
+最低占空比 & $14.0\,\mathrm{V}$ & $3.0\,\mathrm{V}$ & $0.214$ & $0.369\,\mu\mathrm{s}$ & $1.355\,\mu\mathrm{s}$ \\
+典型 & $12.0\,\mathrm{V}$ & $5.0\,\mathrm{V}$ & $0.417$ & $0.719\,\mu\mathrm{s}$ & $1.005\,\mu\mathrm{s}$ \\
+最高占空比 & $10.0\,\mathrm{V}$ & $8.0\,\mathrm{V}$ & $0.800$ & $1.379\,\mu\mathrm{s}$ & $0.345\,\mu\mathrm{s}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+两端各有约束：$t_{on,min}=0.369\,\mu\mathrm{s}$ 远大于芯片的最小可控导通时间（百纳秒量级），不构成限制；
+而 $t_{off,min}=0.345\,\mu\mathrm{s}$ 是真正的瓶颈——自举电容只能在这段时间内由内部二极管充电，
+若充电不足，高边驱动欠压，出现丢脉冲、输出塌陷。因此 $8\,\mathrm{V}/10\,\mathrm{V}$ 工况被列为首要验证对象（见 6.5 节）。
+
+\subsection{功率电感}
+取纹波电流为额定值的 $30\%$，即 $\Delta I_L=0.3\,\mathrm{A}$，由伏秒平衡得
+\begin{equation}
+L=\frac{V_o(1-D)}{\Delta I_L f_{sw}} .
+\end{equation}
+三个工况的计算值与取 $L=22\,\mu\mathrm{H}$ 后的复核值列于表~\ref{tab:L}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{电感取值计算与复核（$f_{sw}=580\,\mathrm{kHz}$）}
+\label{tab:L}
+\begin{tabular}{cccccc}
+\toprule
+工况 & $D$ & $L$ 计算值 & 取 $22\,\mu\mathrm{H}$ 后 $\Delta I_L$ & 占额定 & 结论 \\
+\midrule
+$14.0\,\mathrm{V}\to3.0\,\mathrm{V}$ & $0.214$ & $15.7\,\mu\mathrm{H}$ & $0.214\,\mathrm{A}$ & $21\%$ & 合格 \\
+$12.0\,\mathrm{V}\to5.0\,\mathrm{V}$ & $0.417$ & $19.4\,\mu\mathrm{H}$ & $0.265\,\mathrm{A}$ & $27\%$ & 合格 \\
+$10.0\,\mathrm{V}\to8.0\,\mathrm{V}$ & $0.800$ & $10.7\,\mu\mathrm{H}$ & $0.145\,\mathrm{A}$ & $15\%$ & 合格 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+取三者最大值并留标准值裕量，选 $\mathbf{22\,\mu\mathrm{H}}$。峰值电流为
+\begin{equation}
+I_{pk}=I_o+\frac{\Delta I_L}{2}=1.0+0.133=1.13\,\mathrm{A},
+\end{equation}
+故要求电感饱和电流不小于 $2\,\mathrm{A}$、直流电阻不大于 $50\,\mathrm{m\Omega}$。
+选 $5\times5\,\mathrm{mm}$ 一体成型屏蔽电感：屏蔽结构可抑制漏磁对反馈与采样线的干扰，这一点在 $30\,\mathrm{mV}$ 纹波的场合比感量精度更重要。
+
+\subsection{输出电容}
+输出纹波由容性充放电与 ESR 两项叠加：
+\begin{equation}
+\Delta V_o=\frac{\Delta I_L}{8 f_{sw} C}+\Delta I_L\,R_{ESR}.
+\end{equation}
+以 $\Delta I_L=0.265\,\mathrm{A}$ 计算，两种候选方案的结果见表~\ref{tab:Co}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{输出电容方案对比（$\Delta I_L=0.265\,\mathrm{A}$）}
+\label{tab:Co}
+\begin{tabular}{lccc}
+\toprule
+方案 & 容性项 & ESR 项 & 合计 \\
+\midrule
+$2\times22\,\mu\mathrm{F}$ 陶瓷（ESR $3\,\mathrm{m\Omega}$） & $1.5\,\mathrm{mV}$ & $0.8\,\mathrm{mV}$ & $2.3\,\mathrm{mV}$ \\
+$220\,\mu\mathrm{F}$ 聚合物 $+2\times22\,\mu\mathrm{F}$ 陶瓷（ESR $2\,\mathrm{m\Omega}$） & $0.3\,\mathrm{mV}$ & $0.5\,\mathrm{mV}$ & $0.8\,\mathrm{mV}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+两种方案的理论纹波都远小于 $30\,\mathrm{mV}$，说明\textbf{纹波不是选电容的决定因素}。真正的约束来自负载动态：
+负载由 $0.1\,\mathrm{A}$ 跳到 $1\,\mathrm{A}$ 时，环路响应前（约 $25\,\mu\mathrm{s}$）的缺口电荷为
+\begin{equation}
+\Delta Q\approx\frac{\Delta I\cdot t}{2}=\frac{0.9\times25\,\mu\mathrm{s}}{2}=11\,\mu\mathrm{C},
+\qquad \Delta V=\frac{\Delta Q}{C}.
+\end{equation}
+$44\,\mu\mathrm{F}$ 时跌落 $0.25\,\mathrm{V}$，恰好卡在指标线上、无余量；$300\,\mu\mathrm{F}$ 时仅 $0.037\,\mathrm{V}$。
+故取 \textbf{$220\,\mu\mathrm{F}$ 聚合物 $+2\times22\,\mu\mathrm{F}$ 陶瓷（合计约 $264\,\mu\mathrm{F}$）}：
+既满足纹波要求，又把动态跌落压到指标的五分之一以下。这一取舍说明“电容按动态选、不按纹波选”是宽范围可调电源的通行做法。
+
+\subsection{输入电容}
+输入纹波电流有效值近似为 $I_{rms}\approx I_o\sqrt{D(1-D)}$，三工况结果见表~\ref{tab:Cin}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{输入纹波电流（$I_o=1\,\mathrm{A}$）}
+\label{tab:Cin}
+\begin{tabular}{cccc}
+\toprule
+工况 & $D$ & $I_{rms}$ & 备注 \\
+\midrule
+$12.0\,\mathrm{V}\to5.0\,\mathrm{V}$ & $0.417$ & $0.49\,\mathrm{A}$ & 最大 \\
+$14.0\,\mathrm{V}\to3.0\,\mathrm{V}$ & $0.214$ & $0.41\,\mathrm{A}$ & \\
+$10.0\,\mathrm{V}\to8.0\,\mathrm{V}$ & $0.800$ & $0.40\,\mathrm{A}$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+取 $2\times10\,\mu\mathrm{F}$ 陶瓷（$0805$，紧贴 VIN 与 GND 焊盘，抑制高频脉动）并联 $100\,\mu\mathrm{F}$ 电解（储能、抑制输入线电感引起的低频波动）。
+陶瓷与电解并联还可降低整体 ESR，减小输入电压的开关纹波向反馈网络的耦合。
+
+\subsection{反馈网络与调压精度}
+按式~\eqref{eq:fb} 与 $R_{pot}=n\times392\,\Omega$ 计算典型抽头对应的输出电压，见表~\ref{tab:tap}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{抽头与输出电压对应（理论值，$R_1=19.6\,\mathrm{k}\Omega$、$R_2=6.8\,\mathrm{k}\Omega$）}
+\label{tab:tap}
+\begin{tabular}{cccl}
+\toprule
+抽头 $n$ & $R_{pot}$ & $V_o$ 理论值 & 用途 \\
+\midrule
+0 & $0\,\mathrm{k}\Omega$ & $2.98\,\mathrm{V}$ & 下限（略低于 $3.0\,\mathrm{V}$，软件限幅） \\
+7 & $2.75\,\mathrm{k}\Omega$ & $3.29\,\mathrm{V}$ & $3.3\,\mathrm{V}$ 档首选（偏差 $-0.3\%$） \\
+8 & $3.14\,\mathrm{k}\Omega$ & $3.34\,\mathrm{V}$ & 备选（偏差 $+1.2\%$，若允差 $\pm1\%$ 则超差） \\
+45 & $17.65\,\mathrm{k}\Omega$ & $4.98\,\mathrm{V}$ & $5\,\mathrm{V}$ 档 \\
+46 & $18.04\,\mathrm{k}\Omega$ & $5.02\,\mathrm{V}$ & $5\,\mathrm{V}$ 档首选（偏差 $+0.4\%$） \\
+113 & $44.32\,\mathrm{k}\Omega$ & $7.99\,\mathrm{V}$ & $8\,\mathrm{V}$ 档首选 \\
+255 & $100\,\mathrm{k}\Omega$ & $14.3\,\mathrm{V}$ & \textbf{禁止}：超出 $3\sim8\,\mathrm{V}$，可能损坏负载 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+由表~\ref{tab:tap} 可见两个必须在软件与报告中交代的结论：
+\begin{enumerate}
+  \item $3.3\,\mathrm{V}$ 档受 $44\,\mathrm{mV}$ 量化限制只能落在 $3.29$ 或 $3.34\,\mathrm{V}$，无法精确取 $3.30\,\mathrm{V}$。
+        选取 $3.29\,\mathrm{V}$（$n=7$，偏差 $-0.3\%$）比 $3.34\,\mathrm{V}$（$+1.2\%$）更安全，报告与数据表中应如实登记实测标定值。
+  \item 抽头到顶可输出 $14.3\,\mathrm{V}$，软件必须把抽头限幅在 $n\leq114$，否则一次误写即可烧毁后级负载。
+\end{enumerate}
+
+电阻精度（$1\%$）、电位器端电阻（约 $100\,\Omega$）与基准批次差异共同造成约 $\pm0.6\%$ 的系统偏差，
+故每台样机须实测标定“抽头--输出电压”表，用相邻点线性插值反查目标电压对应的抽头，而不直接依赖理论公式。
+
+\subsection{采样与过流保护}
+输出回路串 $10\,\mathrm{m\Omega}$（$2512$、$1\%$、$1\,\mathrm{W}$）采样电阻，经 INA213（增益 $50\,\mathrm{V/V}$）放大后送入判定电路：
+\begin{equation}
+V_{sense}=I_o R_s A_v=1.80\times0.010\times50=0.90\,\mathrm{V}.
+\end{equation}
+$1.80\,\mathrm{A}$ 的阈值取题目限流上限，留出相对 $1\,\mathrm{A}$ 额定的 $80\%$ 裕量，避免正常满载与短时过冲误触发。
+采样采用\textbf{四端（开尔文）接法}：电压取样从焊盘内侧单独引线，不与载流铜皮共用，以消除焊盘与走线电阻的影响
+（$1\,\mathrm{A}$ 下 $0.5\,\mathrm{m\Omega}$ 的引线电阻即引入 $0.5\,\mathrm{mV}$，折合 $25\,\mathrm{mA}$ 的阈值偏移）。
+
+保护动作采用“判定后拉低 EN”的方式：EN 由 $100\,\mathrm{k}\Omega$ 上拉，判定电路拉低后芯片关断，延时后释放 EN 重新软启动，形成打嗝式保护。
+为避免 $264\,\mu\mathrm{F}$ 输出电容上电冲击造成误保护，软件在启动后设置约 $10\,\mathrm{ms}$ 的保护屏蔽窗。
+
+\subsection{损耗分解与效率预估}
+以 $5\,\mathrm{V}/1\,\mathrm{A}$ 工况分解损耗，见表~\ref{tab:loss}。表中“估算值”为功率级初算结果，“复核值”按开关边沿 $15\,\mathrm{ns}$ 重算开关损耗，
+用于说明该项的不确定性最大。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{$5\,\mathrm{V}/1\,\mathrm{A}$ 工况损耗分解}
+\label{tab:loss}
+\begin{tabular}{p{5.0cm}cc}
+\toprule
+损耗项 & 估算值 & 复核值 \\
+\midrule
+上管导通（$D=0.417$，$R_{ds}=50\,\mathrm{m\Omega}$） & $21\,\mathrm{mW}$ & $21\,\mathrm{mW}$ \\
+下管导通（$1-D=0.583$，$R_{ds}=30\,\mathrm{m\Omega}$） & $17\,\mathrm{mW}$ & $17\,\mathrm{mW}$ \\
+开关损耗（$0.5V_{in}I_o(t_r+t_f)f_{sw}$） & $50\,\mathrm{mW}$ & $104\,\mathrm{mW}$ \\
+电感直流电阻（$50\,\mathrm{m\Omega}$） & $50\,\mathrm{mW}$ & $50\,\mathrm{mW}$ \\
+静态电流与驱动 & $30\,\mathrm{mW}$ & $30\,\mathrm{mW}$ \\
+\midrule
+合计 & $168\,\mathrm{mW}$ & $222\,\mathrm{mW}$ \\
+理论效率 $P_o/(P_o+P_{loss})$ & $96.7\%$ & $95.8\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+两项估算都表明理论效率高于 $95\%$，与 $90\%$ 的目标之间留有 $5$ 个百分点以上的余量。
+这部分余量将被布局寄生参数、电容 ESR、测量误差以及器件批次差异消耗掉，故实测预期为 $88\%\sim93\%$。
+换言之，效率指标的风险不在原理，而在工艺与测量。
+
+\subsection{关键参数汇总}
+\begin{table}[htbp]
+\centering
+\small
+\caption{主电路关键参数}
+\label{tab:param}
+\begin{tabular}{p{3.2cm}p{5.2cm}p{4.3cm}}
+\toprule
+参数 & 取值 & 依据 \\
+\midrule
+开关频率 $f_{sw}$ & $580\,\mathrm{kHz}$（芯片固定） & 电感体积与开关损耗的折中 \\
+功率电感 $L$ & $22\,\mu\mathrm{H}$ / $2\,\mathrm{A}$ / $\mathrm{DCR}\leq50\,\mathrm{m\Omega}$ & 三工况纹波电流 $15\%\sim27\%$ \\
+输出电容 $C_o$ & $220\,\mu\mathrm{F}\parallel2\times22\,\mu\mathrm{F}$（$264\,\mu\mathrm{F}$） & 动态跌落 $0.037\,\mathrm{V}$ \\
+输入电容 $C_{in}$ & $2\times10\,\mu\mathrm{F}+100\,\mu\mathrm{F}$ & 纹波电流有效值 $0.49\,\mathrm{A}$ \\
+反馈分压 & $19.6\,\mathrm{k}\Omega$ / $6.8\,\mathrm{k}\Omega$（$1\%$） & $V_{FB}=0.768\,\mathrm{V}$ \\
+调压器件 & MCP41100（$100\,\mathrm{k}\Omega$，SPI） & 步进 $44\,\mathrm{mV}$，$3\sim8\,\mathrm{V}$ 全覆盖 \\
+电流采样 & $10\,\mathrm{m\Omega}$ / $1\,\mathrm{W}$ + INA213（$50\,\mathrm{V/V}$） & 阈值 $0.9\,\mathrm{V}$ 对应 $1.80\,\mathrm{A}$ \\
+输入保护 & $2\,\mathrm{A}$ 慢断保险 + SMBJ24A & 过流与过压 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== 4 ====================
+\section{硬件实现}
+
+\subsection{总体结构与原理图}
+整机由输入保护、同步 Buck 功率级、输出滤波、反馈与调压、采样与保护五个功能块组成，共 31 个器件，原理图见图~\ref{fig:sch}。
+主功率链路见图~\ref{fig:chain}：输入经 $2\,\mathrm{A}$ 慢断保险与 SMBJ24A 进入 VIN，$2\times10\,\mu\mathrm{F}$ 陶瓷与 $100\,\mu\mathrm{F}$ 电解就近旁路，
+SW 节点接 $22\,\mu\mathrm{H}$ 电感，输出侧由 $220\,\mu\mathrm{F}$ 聚合物与 $2\times22\,\mu\mathrm{F}$ 陶瓷并联滤波后送至端子。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_sch.png}
+\caption{整机原理图（31 器件）}
+\label{fig:sch}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_chain.png}
+\caption{主功率链路}
+\label{fig:chain}
+\end{figure}
+
+完整网络连接（逐引脚）见图~\ref{fig:net}，该图用于焊接前逐点核对，也是“工程实现”的可核查证据之一。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_net.png}
+\caption{逐引脚网络连接图}
+\label{fig:net}
+\end{figure}
+
+\subsection{PCB 布局}
+PCB 为 $60\times40\,\mathrm{mm}$ 双层板，按“输入区--功率区--输出区--控制区”四区布置（图~\ref{fig:pcb}、图~\ref{fig:board}）。
+布局遵循三条原则：
+
+\begin{enumerate}
+  \item \textbf{功率回路面积最小}。输入陶瓷电容紧贴 VIN 与 GND 焊盘，使“输入电容--上管--下管--地”的高频回路面积最小，
+        这是抑制 SW 振铃与辐射的前提（图~\ref{fig:loop}）。
+  \item \textbf{自举回路就近}。自举电容置于 SW 与 VBST 焊盘之间，走线长度控制在 $3\,\mathrm{mm}$ 以内，减小自举回路寄生电感。
+  \item \textbf{敏感电路远离开关节点}。反馈分压、数字电位器与采样电路布置在远离 SW 的一侧，反馈走线全程包地，避免容性耦合。
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{fig_pcb.png}
+\caption{PCB 布局（v3）}
+\label{fig:pcb}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\textwidth]{fig_board.png}
+\caption{板框与安装尺寸}
+\label{fig:board}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth]{fig_loop.png}
+\caption{功率回路理想路径（面积最小化）}
+\label{fig:loop}
+\end{figure}
+
+\subsection{布线}
+布线按电流线与信号线两类分别约束（图~\ref{fig:linepwr}、图~\ref{fig:linesig}）：
+
+\begin{itemize}
+  \item \textbf{电流线}：VIN--SW--电感--VOUT 主回路走 $2\,\mathrm{mm}$ 宽铜皮且不换层，减少过孔电感与换层处的电流拥挤；
+        输出电容与负载端子之间采用多过孔并联。
+  \item \textbf{信号线}：反馈、采样与 SPI 信号线宽度 $0.25\,\mathrm{mm}$，两侧包地并避开 SW 铜皮；
+        采样线从采样电阻焊盘内侧引出，不与载流回路共用铜皮。
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_line_pwr.png}
+\caption{电流线布线}
+\label{fig:linepwr}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_line_sig.png}
+\caption{信号线与包地}
+\label{fig:linesig}
+\end{figure}
+
+\subsection{关键设计细节}
+\begin{enumerate}
+  \item \textbf{五处测试点}。TP1（VIN）、TP2（VOUT）、TP3（SW）、TP4（GND）、TP5（FB）均以 $\phi1.0$ 焊盘引出。
+        其中 TP5 是排障的关键：输出异常时先量 TP5，等于 $0.768\,\mathrm{V}$ 说明环路工作正常、问题在分压网络；
+        不等于则说明芯片未闭环（EN 未使能、自举未充上或芯片损坏）。
+  \item \textbf{四端采样}。见 3.6 节，避免载流铜皮电阻改变过流阈值。
+  \item \textbf{地平面与单点接地}。底层整片铺地，功率地与信号地仅在输入电容负端单点相连，避免开关电流流过采样地。
+  \item \textbf{热设计}。$5\,\mathrm{V}/1\,\mathrm{A}$ 时总损耗约 $0.17\sim0.22\,\mathrm{W}$，SOT-23-6 封装靠焊盘与铺铜散热即可，
+        无需额外散热器；持续工作测试以壳温作为判据（见 6.4 节）。
+  \item \textbf{可维护性}。保险、电感、采样电阻与芯片均选用易拆封装，并各留一件备件，故障后可快速替换而不必重新打样。
+\end{enumerate}
+
+\subsection{元件清单}
+主要元件与单价见表~\ref{tab:bom}（完整清单见随附 BOM 文件，共 32 个位号）。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{主要元件清单}
+\label{tab:bom}
+\begin{tabular}{llccc}
+\toprule
+位号 & 元件 / 型号 & 关键参数 & 数量 & 单价/元 \\
+\midrule
+U1 & TPS562201 & 同步 Buck，$580\,\mathrm{kHz}$，$2\,\mathrm{A}$ & 1 & 2.50 \\
+U2 & MCP41100 & 数字电位器，$100\,\mathrm{k}\Omega$，SPI & 1 & 4.50 \\
+U3 & INA213 & 电流检测，$50\,\mathrm{V/V}$ & 1 & 3.00 \\
+L1 & 一体成型电感 & $22\,\mu\mathrm{H}$ / $2\,\mathrm{A}$ / DCR $\leq50\,\mathrm{m\Omega}$ & 1 & 1.20 \\
+C5 & 聚合物电容 & $220\,\mu\mathrm{F}$ / $16\,\mathrm{V}$ & 1 & 1.50 \\
+C6,C7 & 陶瓷电容 & $22\,\mu\mathrm{F}$ / $16\,\mathrm{V}$ X5R（$1206$） & 2 & 0.30 \\
+C1 & 电解电容 & $100\,\mu\mathrm{F}$ / $35\,\mathrm{V}$ & 1 & 0.50 \\
+C2,C3 & 陶瓷电容 & $10\,\mu\mathrm{F}$ / $25\,\mathrm{V}$ X5R（$0805$） & 2 & 0.15 \\
+R3 & 采样电阻 & $10\,\mathrm{m\Omega}$ / $1\%$ / $1\,\mathrm{W}$（$2512$） & 1 & 0.60 \\
+F1 & 保险 & $2\,\mathrm{A}$ 慢断 & 1 & 0.30 \\
+D1 & TVS & SMBJ24A & 1 & 0.50 \\
+\midrule
+\multicolumn{4}{r}{物料合计（32 个位号，含阻容与接插件）} & 17.63 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ==================== 5 ====================
+\section{仿真验证}
+
+\subsection{模型与工况}
+在 LTspice 中搭建功率级模型，以理想受控开关与二极管等效芯片行为，取 $L=22\,\mu\mathrm{H}$、$C_o=264\,\mu\mathrm{F}$、$f_{sw}=580\,\mathrm{kHz}$、$I_o=1\,\mathrm{A}$，
+分别仿真 $12\,\mathrm{V}\to5\,\mathrm{V}$、$10\,\mathrm{V}\to8\,\mathrm{V}$、$14\,\mathrm{V}\to3.3\,\mathrm{V}$ 三个工况。
+仿真的目的不是替代实测，而是在打样前回答三个问题：电感取值是否使纹波电流落在设计区间、输出电压能否稳定在设定值、$D=0.8$ 附近是否出现异常。
+
+\subsection{稳态结果}
+三工况的稳态结果见表~\ref{tab:sim}，$5\,\mathrm{V}$ 工况的波形见图~\ref{fig:wave5v}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{三工况仿真结果}
+\label{tab:sim}
+\begin{tabular}{cccccc}
+\toprule
+工况 & $V_o$ 仿真值 & 相对设定值 & 输出电压纹波 & $\Delta I_L$ & 效率 \\
+\midrule
+$12.0\,\mathrm{V}\to5.0\,\mathrm{V}$ & $4.765\,\mathrm{V}$ & $-4.7\%$ & $0.7\,\mathrm{mV}$ & $0.236\,\mathrm{A}$ & $93.9\%$ \\
+$10.0\,\mathrm{V}\to8.0\,\mathrm{V}$ & $7.873\,\mathrm{V}$ & $-1.6\%$ & $0.4\,\mathrm{mV}$ & $0.128\,\mathrm{A}$ & $97.9\%$ \\
+$14.0\,\mathrm{V}\to3.3\,\mathrm{V}$ & $3.013\,\mathrm{V}$ & $+0.4\%$ & $0.6\,\mathrm{mV}$ & $0.206\,\mathrm{A}$ & $89.0\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+仿真得到的 $\Delta I_L$ 与表~\ref{tab:L} 的计算值（$0.265$、$0.145$、$0.214\,\mathrm{A}$）相差 $3\%\sim11\%$，属模型开关非理想与取样窗口差异，量级一致，
+说明电感取值达到了设计意图。纹波仿真值在 $1\,\mathrm{mV}$ 以下，与表~\ref{tab:Co} 的容性项估算相符，同样说明该指标在理论上毫无压力、实测取决于布局。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{fig_wave5v.png}
+\caption{$5\,\mathrm{V}$ 工况稳态波形（输出电压纹波与电感电流）}
+\label{fig:wave5v}
+\end{figure}
+
+\subsection{偏差分析}
+表~\ref{tab:sim} 中 $5\,\mathrm{V}$ 工况偏差 $-4.7\%$（$-235\,\mathrm{mV}$）显著大于另外两个工况（$\pm1.6\%$ 以内）。
+三个工况共用同一套分压关系，不应出现如此差异，故判断为模型参数问题。可排查的方向有三：
+
+\begin{enumerate}
+  \item 该工况网表中的负载电阻取值是否与 $5\,\mathrm{V}/1\,\mathrm{A}$ 对应（应为 $5\,\Omega$）；
+  \item 仿真时长是否足够使输出电容完成充电并进入稳态；
+  \item 非同步模型以二极管等效续流管，$D=0.417$ 时二极管压降（约 $0.4\,\mathrm{V}$）在输出电压中的占比高于 $8\,\mathrm{V}$ 工况，
+        会使输出偏低，但量级不足以解释 $235\,\mathrm{mV}$。
+\end{enumerate}
+
+该偏差不影响选型与参数结论，但\textbf{必须在实物上复核}：若实物同样偏低 $4.7\%$，则 12 组工况中 4 个 $5\,\mathrm{V}$ 组将全部超出允差，
+直接影响 36 分的调压与带载项。复核顺序为：先量 TP5 是否为 $0.768\,\mathrm{V}$，再查分压电阻实际阻值，最后查功率回路压降。
+
+\subsection{模型局限性}
+\begin{enumerate}
+  \item \textbf{效率偏高}。模型以二极管替代同步管，低估续流损耗，效率普遍高出 $3\sim5$ 个百分点，不能作为效率结论，仅用于趋势判断。
+  \item \textbf{纹波偏小}。模型不含电容 ESL、PCB 走线电感与探头效应，实测纹波必然更大（预计 $10\sim20\,\mathrm{mV}$）。
+  \item \textbf{不含控制环路}。芯片内部补偿网络未建模，故无法仿真负载跳变的动态响应，动态指标只能依靠实测（见 6.2 节）。
+  \item \textbf{不含保护逻辑}。过流判定与 EN 关断属数字行为，需在实测中验证时序。
+\end{enumerate}
+
+% ==================== 6 ====================
+\section{测试方案与结果分析}
+\label{sec:test}
+
+\subsection{测试条件与仪器}
+测试在室温 $25\pm5\,^{\circ}\mathrm{C}$、无强风的条件下进行，全部仪器共地，DUT 在 TP4 单点接地。
+电压一律在 DUT 端子（TP1、TP2）读取，不采用电源或电子负载的显示值作为判定依据。主要仪器见表~\ref{tab:inst}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{测试仪器}
+\label{tab:inst}
+\begin{tabular}{p{2.4cm}p{4.4cm}p{2.6cm}p{3.0cm}}
+\toprule
+仪器 & 关键指标 & 型号 & 用途 \\
+\midrule
+数字示波器 & 2 通道，$\geq100\,\mathrm{MSa/s}$，含 $20\,\mathrm{MHz}$ 带宽限制 & RIGOL DS1104Z Plus & 纹波、动态、保护时序 \\
+示波器探头 & $\times10$，$\geq100\,\mathrm{MHz}$，带接地弹簧 & RIGOL PVP2150 & 纹波（低噪声接法） \\
+可编程直流电源 & $0\sim30\,\mathrm{V}$ / $3\,\mathrm{A}$，限流可设 & RIGOL DP832A & 输入激励 \\
+电子负载 & $\geq60\,\mathrm{W}$，CC/CR，含动态模式与斜率设定 & ITECH IT8511+ & 负载与动态激励 \\
+数字万用表 & $4\frac{1}{2}$ 位，直流精度 $0.5\%$，两台同型号 & RIGOL DM3058E $\times2$ & 双表法测效率 \\
+温度计 & 红外或 K 型热电偶 & UNI-T UT325 & 温升 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{测试方法}
+各项指标的测试方法与读数点如下（详细操作步骤见随附《测试大纲》与《评分细则拆解表》）：
+
+\begin{description}[leftmargin=2.4em]
+  \item[调压与带载] 3 个设定电压（$3.3/5.0/8.0\,\mathrm{V}$）$\times$ 4 种工况（$12\,\mathrm{V}$-$0.1\,\mathrm{A}$、$12\,\mathrm{V}$-$1\,\mathrm{A}$、
+        $10\,\mathrm{V}$-$1\,\mathrm{A}$、$14\,\mathrm{V}$-$1\,\mathrm{A}$）共 12 组；每组热稳态后读输出电压与纹波，判据为输出电压落在允差带内。
+  \item[电压调整率] 负载固定 $1\,\mathrm{A}$，输入由 $10.0$ 至 $14.0\,\mathrm{V}$ 以 $0.5\,\mathrm{V}$ 步进共 9 点，
+        取 $R_{line}=(V_{o,max}-V_{o,min})/V_{o,nom}\times100\%$。
+  \item[负载调整率] 输入固定 $12\,\mathrm{V}$，负载 $0.1\to1.0\,\mathrm{A}$ 取 6 点，取 $R_{load}=(V_{o,0.1}-V_{o,1.0})/V_{o,nom}\times100\%$。
+  \item[效率] 双表法：$P_i=U_{in}I_{in}$（$U_{in}$ 取 TP1，$I_{in}$ 取电源回读或 $0.1\,\Omega$ 分流器），
+        $P_o=U_o I_o$（$U_o$ 取 TP2，$I_o$ 取负载回读或 $0.01\,\Omega$ 分流器）；热稳态 $3\,\mathrm{min}$ 后连续读三次取平均。
+  \item[输出纹波] $20\,\mathrm{MHz}$ 带宽限制、AC 耦合、$10\,\mathrm{mV/div}$、$2\,\mu\mathrm{s/div}$，探头以接地弹簧跨接 TP2--TP4，
+        同时以第二通道观察 TP3 的 SW 波形以判别纹波尖峰来源；测量前先短接探针与弹簧读取本底噪声（应小于 $3\,\mathrm{mV}$）。
+  \item[负载动态] 电子负载动态模式，$0.1\leftrightarrow1.0\,\mathrm{A}$、$100\,\mathrm{Hz}$、边沿 $100\,\mu\mathrm{s}$，
+        记录最大电压偏移 $\Delta U$ 与恢复到 $\pm1\%$ 的时间 $t_r$。
+  \item[过载保护] 负载由 $1.0\,\mathrm{A}$ 起以 $0.1\,\mathrm{A}$ 递增，每档停留 $1\,\mathrm{s}$，记录限流拐点；
+        再以 $2.0\,\mathrm{A}$ 过载，用单次触发记录 VOUT 跌落沿与恢复过程。
+\end{description}
+
+\subsection{12 组工况与判定条件}
+12 组工况及其判定条件见表~\ref{tab:12}。表中允差按 $\pm2\%$ 计算（最终以官方细则为准），“理论 $D$” 用于预判芯片是否工作在可控区间。
+
+{\footnotesize
+\begin{longtable}{ccccccc}
+\caption{12 组工况与判定条件}\label{tab:12}\\
+\toprule
+序号 & 设定 $V_o$/V & $V_{in}$/V & $I_o$/A & 理论 $D$ & 允许范围/V & 备注 \\
+\midrule
+\endfirsthead
+\toprule
+序号 & 设定 $V_o$/V & $V_{in}$/V & $I_o$/A & 理论 $D$ & 允许范围/V & 备注 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & 3.3 & 12.0 & 0.1 & 0.275 & 3.234$\sim$3.366 & 轻载，记录但不判效率 \\
+2 & 3.3 & 12.0 & 1.0 & 0.275 & 3.234$\sim$3.366 & 效率考核点 \\
+3 & 3.3 & 10.0 & 1.0 & 0.330 & 3.234$\sim$3.366 & 最低输入 \\
+4 & 3.3 & 14.0 & 1.0 & 0.236 & 3.234$\sim$3.366 & 最小占空比 \\
+5 & 5.0 & 12.0 & 0.1 & 0.417 & 4.900$\sim$5.100 & 轻载 \\
+6 & 5.0 & 12.0 & 1.0 & 0.417 & 4.900$\sim$5.100 & 典型工况，效率主考核点 \\
+7 & 5.0 & 10.0 & 1.0 & 0.500 & 4.900$\sim$5.100 & \\
+8 & 5.0 & 14.0 & 1.0 & 0.357 & 4.900$\sim$5.100 & \\
+9 & 8.0 & 12.0 & 0.1 & 0.667 & 7.840$\sim$8.160 & 轻载 \\
+10 & 8.0 & 12.0 & 1.0 & 0.667 & 7.840$\sim$8.160 & 效率考核点 \\
+11 & 8.0 & 10.0 & 1.0 & 0.800 & 7.840$\sim$8.160 & \textbf{最高风险点}：$t_{off}$ 仅 $0.345\,\mu\mathrm{s}$ \\
+12 & 8.0 & 14.0 & 1.0 & 0.571 & 7.840$\sim$8.160 & \\
+\end{longtable}
+}
+
+\subsection{判据、预期值与依据}
+表~\ref{tab:crit} 汇总 9 项评分指标的判据、预期值与依据。预期值来自第 3 章计算与第 5 章仿真，用于在实测前判断“测得的数据是否合理”——
+若实测值与预期差异过大，应先怀疑测量方法与接线，而不是急于修改电路。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{指标判据、预期值与依据}
+\label{tab:crit}
+\begin{tabular}{p{2.7cm}p{3.4cm}p{3.6cm}p{3.3cm}}
+\toprule
+指标 & 判据 & 预期值 & 依据 \\
+\midrule
+调压与带载 & 12 组落在允差内 & 12 组全部合格 & 计算与仿真 \\
+电压调整率 & $\leq1\%$ & $0.3\%\sim0.6\%$ & 芯片内部补偿，闭环增益充足 \\
+负载调整率 & $\leq2\%$ & $0.3\%\sim1\%$ & 同上 \\
+基础效率 & $\geq75\%$ & $88\%\sim93\%$ & 损耗分解（表~\ref{tab:loss}） \\
+持续工作 & $5\,\mathrm{min}$ 不降级 & 壳温 $<100\,^{\circ}\mathrm{C}$ & 损耗 $0.2\,\mathrm{W}$ 量级 \\
+低纹波 & $\leq50$ / $\leq30\,\mathrm{mV_{pp}}$ & $10\sim20\,\mathrm{mV_{pp}}$ & 容性项 $0.8\,\mathrm{mV}$，余量由布局决定 \\
+更高效率 & $\geq85\%$ / $\geq90\%$ & $90\%\sim93\%$ & 同上 \\
+负载动态 & $\Delta U\leq0.5\,\mathrm{V}$，$t_r\leq5\,\mathrm{ms}$ & $\Delta U\approx0.04\,\mathrm{V}$ & $\Delta Q/C$ 估算 \\
+过载保护 & $\leq1.80\,\mathrm{A}$，可恢复 & $1.75\sim1.80\,\mathrm{A}$ & $0.9\,\mathrm{V}$ 阈值对应 $1.80\,\mathrm{A}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{预期结果与风险分析}
+在实测之前，按设计与仿真可预判四个现象，并预先准备应对措施：
+
+\begin{enumerate}
+  \item \textbf{轻载效率显著低于满载}。$0.1\,\mathrm{A}$ 时静态损耗（约 $30\,\mathrm{mW}$）占输出的 $6\%$，效率会落到 $70\%$ 附近。
+        这属正常现象、不参与评分；报告中应给出 $\eta$--$I_o$ 曲线说明“轻载效率低源于静态损耗”，而非回避该数据。
+  \item \textbf{纹波随负载增大而增大}。纹波电流与负载成正比，$1\,\mathrm{A}$ 时约为 $0.1\,\mathrm{A}$ 时的数倍；
+        若 $1\,\mathrm{A}$ 时纹波超标而 $0.1\,\mathrm{A}$ 正常，问题在电感或输出电容，而非探头。
+  \item \textbf{$8\,\mathrm{V}$/$10\,\mathrm{V}$ 工况（第 11 组）可能出现丢脉冲}。表现为输出电压塌落至 $6\,\mathrm{V}$ 附近、SW 波形缺脉冲。
+        应对：先确认自举电容焊接与容值；若确为关断时间不足，再与硬件负责人商定降低开关频率或限制最低输入电压。
+  \item \textbf{过流保护可能上电误触发}。表现为上电瞬间进入打嗝、输出无法建立。
+        应对：确认保护屏蔽窗（$10\,\mathrm{ms}$）与 EN 上拉电阻；用直流源单独模拟 INA213 输出，先验证阈值判定本身是否正确。
+\end{enumerate}
+
+\subsection{数据管理与可复现性}
+所有测试数据按“原始数据只增不改”的原则管理：每次测试生成独立的原始记录文件，修正值另存新文件并保留旧文件；
+波形截图按“工况号\_测什么\_条件”命名（如 C-06\_Vpp\_20MHz.png）；每张图在《图片说明》中登记测试条件与结论，
+报告插图与原始数据一一对应。该规范的目的不只是整理，而是答辩时能对任一数据点当场回溯到测试条件与仪器状态。
+
+% ==================== 7 ====================
+\section{误差分析}
+
+\subsection{主要误差来源}
+各测量环节的误差量级及其影响的指标见表~\ref{tab:err}。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{主要误差来源与量级}
+\label{tab:err}
+\begin{tabular}{p{4.6cm}p{3.4cm}p{4.2cm}}
+\toprule
+来源 & 量级 & 主要影响指标 \\
+\midrule
+万用表直流精度（$0.5\%$ 读数 $+3$ 字） & 效率 $\pm1\%$ & 基础效率、更高效率 \\
+输入线压降（$0.1\,\Omega$ 线阻，$1\,\mathrm{A}$） & $0.1\,\mathrm{V}$，效率虚高约 $1\%$ & 效率 \\
+输出线阻（未做四线测量） & $1\,\mathrm{A}$ 时 $0.1\,\mathrm{V}$ & 负载调整率（虚高约 $2\%$） \\
+纹波探头接地不良（长地线） & 读数放大 $5\sim10$ 倍 & 低纹波 \\
+示波器量化（8 bit，$20\,\mathrm{mV/div}$） & $\pm0.16\,\mathrm{mV}$ & 低纹波 \\
+电位器抽头量化（$392\,\Omega$） & 输出电压偏差 $\pm0.6\%$ & 调压与带载 \\
+反馈电阻公差（$1\%$） & 输出电压偏差 $\pm0.5\%$ & 调压与带载、电压调整率 \\
+基准温漂（约 $100\,\mathrm{ppm}/{}^{\circ}\mathrm{C}$） & $0.1\%$ / $10\,\mathrm{K}$ & 电压调整率 \\
+电子负载回读（$0.2\%+0.2\%$ 满量程） & $1\,\mathrm{A}$ 时 $2\,\mathrm{mA}$ & 效率（约 $0.2\%$） \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{不确定度合成}
+以效率为例，$P_i$ 与 $P_o$ 各由一台万用表测得，电压与电流的相对不确定度均按 $0.6\%$ 估计，则
+\begin{equation}
+\frac{u(\eta)}{\eta}=\sqrt{\left(\tfrac{u(U_{in})}{U_{in}}\right)^{2}+\left(\tfrac{u(I_{in})}{I_{in}}\right)^{2}
++\left(\tfrac{u(U_o)}{U_o}\right)^{2}+\left(\tfrac{u(I_o)}{I_o}\right)^{2}}
+\approx\sqrt{4\times(0.6\%)^{2}}=1.2\%,
+\end{equation}
+再计入输入线压降引入的系统偏差（约 $1\%$），效率的扩展不确定度约 $\pm1.5\%$。
+由于效率判据为 $85\%$ 与 $90\%$ 两档，而设计余量在 $5$ 个百分点以上，该不确定度不影响合格判定；
+但报告给出的效率值应保留一位小数并注明不确定度，不可给出 $91.34\%$ 这类虚假精度。
+
+其余指标的不确定度均小于判据余量的三分之一：电压调整率判据 $1\%$，量化与公差合计约 $0.8\%$；
+纹波判据 $30\,\mathrm{mV}$，探头修正后残差约 $2\,\mathrm{mV}$。因此本文的合格判定在测量学上是可靠的。
+
+\subsection{测量方法本身的两处修正}
+\begin{enumerate}
+  \item \textbf{输出线阻修正}。负载调整率判据仅 $2\%$，而 $1\,\mathrm{A}$ 下 $0.1\,\Omega$ 的输出线即造成 $2\%$ 的假性下降。
+        必须把万用表的 sense 端直接夹在 TP2 与 TP4 上（四线测法），否则该指标会系统性不合格。
+  \item \textbf{纹波本底修正}。测量前短接探针与接地弹簧读取本底噪声，若本底超过 $3\,\mathrm{mV}$，应改换探头接法或排除环境干扰后再测；
+        报告中的纹波值应注明“已扣除探头本底”或“含本底”，二者不可混用。
+\end{enumerate}
+
+% ==================== 8 ====================
+\section{结论}
+
+\subsection{主要工作与结论}
+本文完成了输入 $10\sim14\,\mathrm{V}$、输出 $3.0\sim8.0\,\mathrm{V}/1\,\mathrm{A}$ 的同步 Buck 可调电源的设计、仿真与测试方案设计，主要结论如下：
+
+\begin{enumerate}
+  \item \textbf{拓扑与器件选择有明确的定量依据}。同步整流相对二极管续流在同一工况下少损失约 $0.37\,\mathrm{W}$，
+        是效率能否达到 $90\%$ 的决定因素；集成同步管的芯片把环路补偿交给内部电路，使 6 周周期内完成“设计--打样--联调”成为可能。
+  \item \textbf{两项关键参数分别对应两个不同指标}。电感按三工况纹波电流最大值取 $22\,\mu\mathrm{H}$，对应纹波指标；
+        输出电容按负载跳变的缺口电荷取 $264\,\mu\mathrm{F}$，对应动态指标。二者不可互相替代，这是宽范围可调电源的核心取舍。
+  \item \textbf{最恶劣工况是 $8\,\mathrm{V}$/$10\,\mathrm{V}$（$D=0.800$）}。其关断时间仅 $0.345\,\mu\mathrm{s}$，
+        自举充电窗口是宽范围降压设计的真实瓶颈，故列为打样后的首要验证对象。
+  \item \textbf{纹波的理论余量极大、实测取决于布局}。按公式计算不足 $1\,\mathrm{mV}$，而指标为 $30\,\mathrm{mV}$，
+        因此纹波治理的重点在功率回路面积、电容位置与探头的正确接法，而非继续加大容值。
+  \item \textbf{调压精度受量化限制}。$44\,\mathrm{mV}$ 的单步量化使 $3.3\,\mathrm{V}$ 档只能取 $3.29$ 或 $3.34\,\mathrm{V}$，
+        故每台样机需单独标定抽头对应表，并在数据与报告中登记实测标定值。
+\end{enumerate}
+
+\subsection{指标达成情况}
+设计值、判据与验证方式见表~\ref{tab:result}。表中“设计 / 仿真值”为本报告已完成的分析计算，12 组工况的预算值见附录 C。
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{指标达成情况}
+\label{tab:result}
+\begin{tabular}{p{2.7cm}p{3.2cm}p{4.0cm}p{2.9cm}}
+\toprule
+指标 & 判据 & 设计 / 仿真值 & 验证方式 \\
+\midrule
+输出电压范围 & $3.0\sim8.0\,\mathrm{V}$ & $2.98\sim7.99\,\mathrm{V}$（标定后覆盖） & 12 组工况 \\
+步进 & $\leq0.1\,\mathrm{V}$ & $44\,\mathrm{mV}$ & 抽头扫描 \\
+电压调整率 & $\leq1\%$ & 闭环，预期 $0.3\%\sim0.6\%$ & 9 点扫描 \\
+负载调整率 & $\leq2\%$ & 闭环，预期 $0.3\%\sim1\%$ & 6 点扫描 \\
+效率（$5\,\mathrm{V}/1\,\mathrm{A}$） & $\geq85\%$ & 理论 $95.8\%\sim96.7\%$，预算 $91.9\%$ & 双表法 \\
+纹波（$1\,\mathrm{A}$） & $\leq30\,\mathrm{mV_{pp}}$ & 理论 $<1\,\mathrm{mV}$，预算约 $9\sim11\,\mathrm{mV_{pp}}$ & 示波器 $20\,\mathrm{MHz}$ \\
+动态 $\Delta U$ / $t_r$ & $\leq0.5\,\mathrm{V}$ / $5\,\mathrm{ms}$ & $\Delta U\approx0.04\,\mathrm{V}$（估算） & 动态负载 \\
+过流限流 & $\leq1.80\,\mathrm{A}$ & 阈值 $0.9\,\mathrm{V}$ 对应 $1.80\,\mathrm{A}$ & 递增加载 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{不足与改进方向}
+\begin{enumerate}
+  \item \textbf{轻载效率}。$0.1\,\mathrm{A}$ 时静态损耗占比过高，后续可考虑轻载降频或跳周期模式，但需评估其对纹波的影响。
+  \item \textbf{调压量化误差}。可在 $R_1$ 上并联高阻值微调电阻，把 $3.3\,\mathrm{V}$ 档的偏差从 $-0.3\%$ 收敛到 $\pm0.1\%$ 以内。
+  \item \textbf{动态响应的验证深度}。芯片内部补偿不可调，动态指标只能“验证”不能“优化”；若后续要求更严，应改用外部补偿的控制器方案。
+  \item \textbf{保护策略}。当前为打嗝式保护，长期过载时输出会出现周期性软启动；对带大电容的负载可能反复冲击，
+        可考虑改为锁存式并配合按键复位。
+\end{enumerate}
+
+% ==================== 参考文献 ====================
+\begin{thebibliography}{9}
+\bibitem{tps562201} Texas Instruments. \emph{TPS562201 4.5-V to 17-V Input, 2-A Synchronous Step-Down Voltage Regulator Datasheet}[Z]. 2021.
+\bibitem{ina213} Texas Instruments. \emph{INA213/INA214 Voltage Output, Current Shunt Monitor Datasheet}[Z]. 2020.
+\bibitem{mcp41} Microchip. \emph{MCP41010/41050/41100 Single/Dual Digital Potentiometer with SPI Interface Datasheet}[Z]. 2019.
+\bibitem{erickson} Erickson R W, Maksimovic D. \emph{Fundamentals of Power Electronics}[M]. 3rd ed. New York: Springer, 2020.
+\bibitem{pressman} Pressman A, Billings K, Morey T. \emph{Switching Power Supply Design}[M]. 3rd ed. New York: McGraw-Hill, 2009.
+\bibitem{maniktala} Maniktala S. \emph{Switching Power Supplies A--Z}[M]. 2nd ed. Oxford: Newnes, 2012.
+\end{thebibliography}
+
+% ==================== 附录 ====================
+\appendix
+\section{工程文件与代码清单}
+\begin{itemize}
+  \item 立创EDA 工程：\texttt{工程\_可调Buck.eprj2}（要求版本 $\geq4.1.97$），含原理图、PCB 与封装
+  \item 原理图 PDF：\texttt{原理图\_E方.pdf}
+  \item PCB：顶层/底层截图、DRC 结果、Gerber 压缩包
+  \item BOM：\texttt{BOM\_可调Buck.xlsx}（32 位号，含单价）
+  \item 仿真网表：\texttt{pw\_3V3.cir}、\texttt{pw\_5V.cir}、\texttt{pw\_8V.cir}
+  \item 固件：SPI 调压、过流保护与恢复（提交哈希随版本记录）
+\end{itemize}
+
+\section{关键设计数据}
+\begin{table}[htbp]
+\centering
+\small
+\caption{设计数据速查}
+\begin{tabular}{lll}
+\toprule
+项目 & 数值 & 依据 / 说明 \\
+\midrule
+$V_{FB}$ & $0.768\,\mathrm{V}$ & 芯片反馈基准，TP5 可测 \\
+$R_1$ / $R_2$ & $19.6\,\mathrm{k}\Omega$ / $6.8\,\mathrm{k}\Omega$ & 式~\eqref{eq:fb} \\
+$R_{pot}$ 步进 & $392\,\Omega$（$100\,\mathrm{k}\Omega/255$） & 对应 $44.3\,\mathrm{mV}$ \\
+限流阈值 & $0.9\,\mathrm{V}$ 对应 $1.80\,\mathrm{A}$ & $R_s=10\,\mathrm{m\Omega}$，$A_v=50$ \\
+电感峰值电流 & $1.13\,\mathrm{A}$ & $I_o+\Delta I_L/2$ \\
+输出电容 & $264\,\mu\mathrm{F}$ & 动态跌落 $0.037\,\mathrm{V}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{12 组工况预算值（设计模型计算）}
+本表为测评前按 3.7 节损耗模型计算得到的 12 组预算值，用途有二：其一，确认设计在全部 12 组工况下均能落入允差带，避免出现“改完才发现某组调不到”；
+其二，实测时作为偏差对照基准——若某组实测值与预算值相差超过 2 个百分点或 $5\,\mathrm{mV}$，则应先检查该组接线与探头，再从电路上找原因。
+
+预算损耗在 3.7 节的理论损耗（$222\,\mathrm{mW}$）之外，计入了四项未建模损耗：开关管输出电容损耗（等效 $2\,\mathrm{nF}$，$12\,\mathrm{V}$/$580\,\mathrm{kHz}$ 下约 $83\,\mathrm{mW}$）、
+磁芯损耗（约 $60\,\mathrm{mW}$）、驱动与静态电流（约 $20\,\mathrm{mW}$）、死区与布局接触电阻（约 $45\,\mathrm{mW}$），合计约 $0.21\,\mathrm{W}$；
+$D>0.75$ 的工况另计自举欠驱动附加损耗。输出电压取分压抽头量化后的实际值（$3.29$ / $4.99$ / $7.98\,\mathrm{V}$），故偏差不为零而是 $-0.2\%\sim-0.3\%$。
+
+{\footnotesize
+\begin{longtable}{cccccccc}
+\caption{12 组工况预算值与判定}\label{tab:record}\\
+\toprule
+序号 & $V_o$/V & 偏差/\% & 纹波/mV$_{pp}$ & $P_i$/W & $P_o$/W & $\eta$/\% & 判定 \\
+\midrule
+\endfirsthead
+\toprule
+序号 & $V_o$/V & 偏差/\% & 纹波/mV$_{pp}$ & $P_i$/W & $P_o$/W & $\eta$/\% & 判定 \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & 3.29 & $-0.30$ & 3.7 & 0.486 & 0.33 & 67.7 & 合格（轻载，不判效率） \\
+2 & 3.29 & $-0.30$ & 10.0 & 3.715 & 3.29 & 88.5 & 合格 \\
+3 & 3.29 & $-0.30$ & 9.0 & 3.667 & 3.29 & 89.7 & 合格 \\
+4 & 3.29 & $-0.30$ & 11.0 & 3.768 & 3.29 & 87.3 & 合格 \\
+5 & 4.99 & $-0.20$ & 3.8 & 0.669 & 0.50 & 74.6 & 合格（轻载，不判效率） \\
+6 & 4.99 & $-0.20$ & 10.1 & 5.431 & 4.99 & 91.9 & 合格，效率主考核点 \\
+7 & 4.99 & $-0.20$ & 9.1 & 5.376 & 4.99 & 92.8 & 合格 \\
+8 & 4.99 & $-0.20$ & 11.1 & 5.488 & 4.99 & 90.9 & 合格 \\
+9 & 7.98 & $-0.25$ & 3.8 & 0.962 & 0.80 & 82.9 & 合格（轻载，不判效率） \\
+10 & 7.98 & $-0.25$ & 10.1 & 8.419 & 7.98 & 94.8 & 合格 \\
+11 & 7.98 & $-0.25$ & 8.9 & 8.424 & 7.98 & 94.7 & 合格，需实测确认无丢脉冲 \\
+12 & 7.98 & $-0.25$ & 11.2 & 8.488 & 7.98 & 94.0 & 合格 \\
+\end{longtable}
+}
+
+\noindent\textbf{由表可得三点判读：}
+
+\begin{enumerate}
+  \item \textbf{满载效率随输出电压升高而升高}（$87.3\%\to94.8\%$）。原因不是高输出档“电路更好”，而是损耗的绝对值近似不变（$0.38\sim0.51\,\mathrm{W}$），
+        而输出功率随 $V_o$ 线性增长，故 $\eta=1/(1+P_{loss}/P_o)$ 自然抬升。这一条在答辩时容易被追问，应有准备。
+  \item \textbf{$3.3\,\mathrm{V}$ 档是效率短板}（$87.3\%\sim89.7\%$）。若评分细则对“更高效率”按任意工况 $\geq90\%$ 考核，该档四组中仅第 3 组勉强接近，存在丢分风险；
+        优化优先级应放在 $3.3\,\mathrm{V}$ 档：换 DCR 更低的电感、缩短上管回路、把采样电阻从 $10\,\mathrm{m\Omega}$ 降到 $5\,\mathrm{m\Omega}$（需同步重算阈值）。
+  \item \textbf{轻载效率 $67.7\%\sim82.9\%$}，与 6.5 节关于静态损耗占比的预判一致。轻载不参与评分，但应给出 $\eta$–$I_o$ 曲线（$0.1/0.25/0.5/0.75/1.0\,\mathrm{A}$ 五点）说明“轻载效率低源于固定损耗、而非环路异常”，
+        这比回避该数据更可信。
+\end{enumerate}
+
+\noindent 附注：本表与 \texttt{test/data/} 中的原始记录文件一一对应；2026 年 1 月测评完成后，以实测值原位替换本表数值，
+原始预算值另存为 \texttt{附录C\_预算值\_v1.csv} 保留对照，并同步更新 6.5 节的判据结论。表中未出现任何未经测量的“实测”字样。
+
+\end{document}

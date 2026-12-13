@@ -1,0 +1,40 @@
+% 系统总体结构框图（本队绘制，矢量版；如需改为位图，直接替换正文中的 \input）
+\begin{tikzpicture}[>=Latex,font=\footnotesize,scale=0.86,transform shape,
+  blk/.style={draw=EBlue,line width=0.8pt,fill=EPale,rounded corners=3pt,align=center,inner sep=4pt,minimum height=1.05cm,text width=2.25cm},
+  core/.style={draw=ETeal,line width=0.9pt,fill=ETeal!8,rounded corners=3pt,align=center,inner sep=4pt,minimum height=1.05cm,text width=2.25cm}]
+
+% —— 上排：能量流 ——
+\node[blk]  (in)   at (0,0)     {输入\\$10\sim14\,\mathrm{V}$\\实验室稳压源};
+\node[blk]  (prot) at (3.2,0)   {输入保护\\$2\,\mathrm{A}$ 保险\\SMBJ24A};
+\node[core] (buck) at (6.7,0)   {同步 Buck\\TPS562201\\$580\,\mathrm{kHz}$};
+\node[blk]  (flt)  at (10.4,0)  {输出滤波\\$L=22\,\mu\mathrm{H}$\\$C_o=264\,\mu\mathrm{F}$};
+\node[blk]  (out)  at (13.9,0)  {输出\\$3.0\sim8.0\,\mathrm{V}$\\$1\,\mathrm{A}$};
+
+% —— 下排：控制与保护 ——
+\node[blk]  (adj)  at (8.6,-2.25) {反馈分压\\$+$ MCP41100\\SPI 抽头};
+\node[core] (mcu)  at (6.7,-4.35) {MCU\\STM32F103\\ADC / SPI / GPIO};
+\node[blk]  (sen)  at (13.9,-2.25) {$10\,\mathrm{m\Omega}$ 采样\\$+$ INA213\\$50\,\mathrm{V/V}$};
+
+% 能量流
+\draw[->,line width=1.0pt,EBlue] (in)   -- (prot);
+\draw[->,line width=1.0pt,EBlue] (prot) -- (buck);
+\draw[->,line width=1.0pt,EBlue] (buck) -- (flt);
+\draw[->,line width=1.0pt,EBlue] (flt)  -- (out);
+
+% 反馈与调压（控制流）
+\draw[->,ETeal] (out.south) |- (sen.north) node[pos=0.75,right]{采样};
+\draw[->,ETeal] (sen.south) |- (mcu.east) node[midway,below]{ADC 判定};
+\draw[->,ETeal] (mcu.north) |- (adj.west) node[midway,below]{SPI};
+\draw[->,ETeal] ([xshift=-1.6pt]adj.north) -- ([xshift=-1.6pt]buck.south) node[midway,left]{$V_{FB}$};
+\draw[->,ETeal] (flt.south) -- (adj.east) node[midway,above right]{$V_o$};
+
+% 保护动作（虚线）
+\draw[->,dashed,ETeal] (mcu.west) -- ++(-2.0,0) |- (buck.south west)
+  node[pos=0.5,left,align=right]{EN\\打嗝保护};
+
+% 图例
+\node[draw=black!25,rounded corners=2pt,fill=white,align=left,anchor=north west,font=\scriptsize]
+  at (-1.7,-5.55) {\textcolor{EBlue}{\rule[0.5ex]{1.1em}{1.0pt}} 能量流\qquad
+                   \textcolor{ETeal}{\rule[0.5ex]{1.1em}{0.8pt}} 控制 / 信号流\qquad
+                   \textcolor{ETeal}{\rule[0.5ex]{1.1em}{0.4pt}} 保护动作};
+\end{tikzpicture}

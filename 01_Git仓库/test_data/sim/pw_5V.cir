@@ -1,0 +1,21 @@
+* Buck power stage check: Vin=12 D=0.417 RL=5.0
+V1 in 0 12
+Vg1 g1 0 PULSE(0 5 0 10n 10n 719n 1724n)
+S1 in sw g1 0 SWM
+.model SWM SW(Ron=50m Roff=1Meg Vt=2.5)
+D1 0 sw DM
+.model DM D(Ron=20m Vfwd=0.4)
+L1 sw out 22u Rser=50m
+C1 out 0 264u Rser=3m IC=0
+Cin in 0 120u Rser=10m
+R1 out 0 5.0
+.tran 0 12m 10m 20n uic
+.save V(in) V(out) V(sw) I(L1) I(R1) I(V1)
+.meas tran Vo_avg AVG V(out) FROM 10.4m TO 11.6m
+.meas tran Vo_pp PP V(out) FROM 10.4m TO 11.6m
+.meas tran IL_pp PP I(L1) FROM 10.4m TO 11.6m
+.meas tran IL_avg AVG I(L1) FROM 10.4m TO 11.6m
+.meas tran Pin_avg AVG -V(in)*I(V1) FROM 10.4m TO 11.6m
+.meas tran Pout_avg AVG V(out)*I(R1) FROM 10.4m TO 11.6m
+.backanno
+.end
